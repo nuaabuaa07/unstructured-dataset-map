@@ -1,0 +1,117 @@
+version: '1.1'
+dimensions:
+  domain:
+    label: 领域
+    type: enum
+    values: [通用, 科技, 金融, 医疗, 法律, 教育, 文化, 娱乐, 商业, 政务, 其他]
+  topic:
+    label: 主题
+    type: enum
+    max_values: 5
+    values:
+      - 行业分析
+      - 行业报告
+      - 市场调研
+      - 市场分析
+      - 市场报告
+      - 人工智能
+      - 网络安全
+      - 宏观经济
+      - 企业管理
+      - 乡村振兴
+      - 物联网
+      - 家庭教育
+      - 消费者权益
+      - 食品安全
+      - 前端开发
+      - 新能源汽车
+      - 留学申请
+      - 数字化转型
+      - 区块链
+      - 环境保护
+      - 公共卫生
+      - 云计算
+      - 疫情防控
+      - 新冠疫情
+      - 职业教育
+      - 其他
+  discipline:
+    label: 学科
+    type: enum
+    values: [计算机科学, 数学, 物理学, 化学, 生物学, 医学, 法学, 经济学, 历史学, 文学, 语言学, 工程学, 其他]
+  genre:
+    label: 文体
+    type: enum
+    values: [新闻, 论文, 百科, 教材, 论坛, 博客, 小说, 公文, 对话, 代码, 其他]
+  file_format:
+    label: 文件格式
+    type: deterministic
+  source_organization:
+    label: 来源出处
+    type: open
+    max_values: 5
+  dataset_series:
+    label: 数据系列
+    type: open
+    max_values: 5
+  task_type:
+    label: 任务类型
+    type: enum
+    values: [语言模型预训练, 问答, 摘要, 翻译, 对话, 分类, 信息抽取, 代码生成, 数学推理, 其他]
+  modality:
+    label: 模态类别
+    type: enum
+    values: [纯文本, 图文, 音频文本, 视频文本, 其他]
+  language:
+    label: 语言
+    type: enum
+    values: [中文, 英文, 日文, 韩文, 法文, 德文, 西班牙文, 多语言, 其他]
+  training_stage:
+    label: 训练阶段
+    type: enum
+    values: [预训练, 持续预训练, 监督微调, 偏好训练, 强化学习, 评测, 未知]
+  data_structure:
+    label: 数据结构
+    type: enum
+    values: [连续文本, 指令对, 消息列表, 问答对, 偏好对, 列表, 表格, 其他]
+  sample_granularity:
+    label: 样本粒度
+    type: enum
+    values: [文档, 段落, 句子, 对话, 代码文件, 题目, 其他]
+  generation_method:
+    label: 生成方式
+    type: enum
+    values: [人工编写, 网页抓取, 模型合成, 规则生成, 混合, 其他]
+  content_form:
+    label: 内容形态
+    type: enum
+    values: [自然语言正文, 列表, 代码, 问答, 表格, 对话, 数学公式, html]
+  license:
+    label: 许可证
+    type: open
+    max_values: 5
+aliases:
+  topic:
+    行业研究: 行业分析
+    市场研究: 市场调研
+    物联网0.1: 物联网
+    消费者权: 消费者权益
+    新能源汽: 新能源汽车
+    数字化转: 数字化转型
+  training_stage:
+    SFT: 监督微调
+    指令微调: 监督微调
+    CPT: 持续预训练
+    DPO: 偏好训练
+    RLHF: 强化学习
+  language:
+    zh: 中文
+    zh-CN: 中文
+    Chinese: 中文
+    en: 英文
+    English: 英文
+  content_form:
+    HTML: html
+    正文: 自然语言正文
+  task_type:
+    预训练: 语言模型预训练

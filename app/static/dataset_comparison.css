@@ -1,0 +1,90 @@
+.dataset-comparison {
+  --compare-height: clamp(360px, 58dvh, 900px);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.compare-nav {
+  position: sticky;
+  top: 12px;
+  flex: 0 0 116px;
+  max-height: var(--compare-height);
+  overflow: auto;
+  padding: 8px;
+}
+.compare-nav-heading {
+  margin: 6px 0 2px;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+.compare-jump {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  font-size: 11px;
+  text-align: left;
+}
+.compare-jump .q-btn__content {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compare-jump[aria-current="location"] { background: #dbeafe; color: #1d4ed8; }
+.compare-columns {
+  display: grid;
+  grid-template-columns: repeat(var(--compare-count), minmax(240px, 1fr));
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.compare-column { min-width: 0; overflow: hidden; }
+.compare-header {
+  width: 100%;
+  gap: 3px;
+  padding: 12px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.compare-name, .compare-path {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compare-name { font-weight: 600; text-decoration: none; }
+.compare-name:hover { text-decoration: underline; }
+.compare-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.compare-scroll {
+  height: var(--compare-height);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+.compare-row { border-bottom: 1px solid #e2e8f0; }
+.compare-row-body {
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.compare-chart-heading { min-height: var(--compare-chart-heading, 0px); }
+.compare-row-title { color: #1e3a5f; }
+@media (max-width: 720px) {
+  .compare-nav { flex-basis: 82px; padding: 5px; }
+  .dataset-comparison { gap: 6px; }
+}

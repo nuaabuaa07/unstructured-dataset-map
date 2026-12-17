@@ -1,0 +1,31 @@
+server:
+  host: 127.0.0.1
+  port: 8790
+
+auth:
+  login_only: false
+  management_password: "replace-this-before-use"
+
+storage:
+  mode: disk
+  database: data/platform.sqlite3
+  snapshot: data/platform.sqlite3.snapshot
+  artifacts: data/users
+
+dataset_roots: []
+
+scan:
+  interval_seconds: 300
+  max_seconds: 28800
+
+max_preview_bytes: 262144
+max_readme_bytes: 65536
+
+vllm:
+  endpoint: ""
+  model: ""
+  timeout_seconds: 90
+  metadata_timeout_seconds: 300
+  context_window_tokens: 8192
+  max_concurrency: 8
+  endpoint_groups: []

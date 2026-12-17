@@ -1,0 +1,20 @@
+# 中文释义依据 Propella 官方模型卡和属性参考整理，供质量页悬浮提示使用。
+source_url: https://huggingface.co/ellamind/propella-1-4b/blob/main/property_descriptions.md
+dimensions:
+  content_integrity: 内容本身是否完整、可读，是否有截断、缺失或乱码；不评价导航内容所占比例。
+  content_ratio: 有意义的正文相对于导航、界面元素和结构性内容的占比。
+  content_length: 排除导航和模板内容后，正文中有实质信息的内容量。
+  content_type: 文档的功能和用途，如分析、教学、问答、新闻或源代码；一篇文档可有多种类型。
+  business_sector: 文档涉及的行业或业务领域；跨行业内容可同时标注多个领域。
+  technical_content: 文档所含专业技术知识的类型和强度，如代码、数学、科学、数据或工程内容。
+  content_quality: 综合评估表达、实质价值、组织结构和呈现质量，而非仅看文档来源。
+  information_density: 有价值的新信息相对于重复、冗余和填充内容的比例。
+  educational_value: 文档用于教学、学习和知识传递的潜力，侧重是否有教学目标与循序讲解。
+  reasoning_indicators: 文档中逻辑推理、分析和解释的存在程度及深度。
+  audience_level: 文档预期读者所需的背景知识与理解水平。
+  commercial_bias: 商业目的对内容客观性和信息价值的影响程度。
+  time_sensitivity: 内容价值随时间变化的快慢，即是否需要及时更新。
+  content_safety: 是否含有不适宜、可能有害或涉及违法风险的内容；需结合语境判断。
+  pii_presence: 文档是否包含可识别私人个体的个人信息，如联系方式或证件号码。
+  regional_relevance: 文档主要关联的地区、文化或地缘背景，与所用语言并不等同。
+  country_relevance: 文档具体关联的国家；无特定国家或涉及跨国组织时使用相应类别。
