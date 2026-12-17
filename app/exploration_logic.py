@@ -66,6 +66,23 @@ def matches_filters(item: dict, filters: dict[str, set[str]], query: str = '') -
     return tag_hit or all(word in haystack for word in words)
 
 
+def keyword_match_rank(item: dict, query: str) -> int:
+    """Prefer path matches, then names, then descriptions and tags."""
+    words = query.strip().lower().split()
+    if not words:
+        return 0
+    path = (item.get('path') or '').lower()
+    name = (item.get('name') or '').lower()
+    name_zh = (item.get('name_zh') or '').lower()
+    if all(word in path for word in words):
+        return 4 if any(word in path.rsplit('/', 1)[-1] for word in words) else 3
+    if all(word in name or word in name_zh for word in words):
+        return 2
+    haystack = ' '.join((name, name_zh, path, item.get('description') or '',
+                         item.get('tags_json') or '')).lower()
+    return 1 if all(word in haystack for word in words) else 0
+
+
 def matched_dimension_count(item: dict, filters: dict[str, set[str]]) -> int:
     tags = dataset_tags(item)
     return sum(bool(set(tags.get(key, [])) & values) for key, values in filters.items() if values)

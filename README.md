@@ -105,6 +105,17 @@ vllm:
 - 配置文件可能包含管理密码与 API Key，数据库、快照及日志可能包含样本或识别信息。公开仓库请使用 `config.example.yaml`，不要提交真实配置、`data/`、产物、快照和日志。
 - 从旧的按账号隔离版本升级时，请先备份数据库或快照。新版首次启动会清空旧数据集及识别结果、旧任务、Group 和收藏，再由管理员重新扫描；细节见[运维指南](docs/advanced-guide.md)。
 
+## SQLite 备份与项目搬迁
+
+**先停止服务，等待进程完全退出，再备份或移动项目。** 示例配置的 `storage.mode: disk` 使用 `data/platform.sqlite3`；请同时保存项目的整个 `data/` 目录，其中还可能有会话状态和识别产物。若启用了 `local_snapshot`，本机 `storage.local_database` 只是运行库；停服后应确认日志出现“本地数据库最终快照完成”，再保存项目目录内 `storage.snapshot` 指向的快照文件。
+
+```bash
+# 在包含 main.py 的目录执行；服务已停止
+cp -a data /path/to/backup/data
+```
+
+重新部署时，先把代码、原有 `config.yaml` 和备份的 `data/` 放到新机器，再检查 `dataset_roots` 的挂载路径和 `storage.local_database` 的本机路径，随后启动服务并核对账号与数据集数量。不要只复制源码而漏掉 `data/`；不要在服务仍写入 SQLite 时直接复制单个数据库文件。两种存储模式之间切换的操作见[运维指南中的备份与搬迁步骤](docs/advanced-guide.md#备份与搬迁步骤)。
+
 ## 开发与测试
 
 ```bash

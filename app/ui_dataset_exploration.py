@@ -10,7 +10,7 @@ from queue import Empty, Queue
 from nicegui import ui
 
 from .exploration_logic import (candidate_assessment, dataset_tags, distinct_selected_bytes,
-                                infer_intent, matches_filters)
+                                infer_intent, keyword_match_rank, matches_filters)
 from .metadata_schema import load_metadata_spec
 from .readers import sample_dataset
 from .services import PlatformService
@@ -68,7 +68,7 @@ def dataset_exploration_page(service: PlatformService):
             with ui.row().classes('w-full items-end gap-2'):
                 intent_input = ui.input(placeholder='例如：中文法律问答 SFT 数据').props(
                     'outlined dense clearable').classes('flex-1 min-w-56')
-                ui.button('识别条件', icon='auto_fix_high', on_click=lambda: apply_intent()).props(
+                ui.button('搜索', icon='search', on_click=lambda: apply_intent()).props(
                     'color=primary no-caps').tooltip('从输入中识别已定义的标签，不调用模型')
             with ui.row().classes('w-full items-center gap-2 flex-wrap'):
                 label('快捷场景', 'tiny soft')
@@ -218,6 +218,8 @@ def dataset_exploration_page(service: PlatformService):
         render_results()
 
     def apply_intent():
+        nonlocal result_page
+        result_page = 0
         inferred = infer_intent(intent_input.value or '', dimensions)
         if not inferred:
             keyword_input.value = intent_input.value or ''
@@ -556,6 +558,7 @@ def dataset_exploration_page(service: PlatformService):
             matches.sort(key=lambda item: item['name'])
         else:
             matches.sort(key=lambda item: (
+                -keyword_match_rank(item, keyword_input.value or ''),
                 -sum(bool(set(dataset_tags(item).get(key, [])) & values) for key, values in filters.items()),
                 -bool(item.get('metadata_updated_at')), -bool(item.get('readme_path')),
                 item['name']))
@@ -645,6 +648,7 @@ def dataset_exploration_page(service: PlatformService):
         render_results()
 
     stage_select.on_value_change(lambda _: reset_result_page())
+    intent_input.on('keydown.enter', lambda _: apply_intent())
     keyword_input.on_value_change(lambda _: reset_result_page())
     sort_select.on_value_change(lambda _: reset_result_page())
     for control in facet_controls.values():

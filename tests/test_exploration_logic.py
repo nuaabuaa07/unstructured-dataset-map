@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 
 from app.exploration_logic import (candidate_assessment, distinct_selected_bytes,
-                                   infer_intent, matched_dimension_count, matches_filters,
+                                   infer_intent, keyword_match_rank, matched_dimension_count, matches_filters,
                                    unmet_conditions)
 
 
@@ -46,6 +46,15 @@ class ExplorationLogicTests(unittest.TestCase):
         ])
         self.assertEqual(total, 120)
         self.assertTrue(nested)
+
+    def test_keyword_rank_prefers_path_over_metadata(self):
+        query = 'fineweb'
+        path_hit = {'name': '数据', 'path': '/data/fineweb/train'}
+        name_hit = {'name': 'FineWeb 数据', 'path': '/data/other'}
+        description_hit = {'name': '数据', 'path': '/data/other', 'description': 'FineWeb'}
+        self.assertGreater(keyword_match_rank(path_hit, query), keyword_match_rank(name_hit, query))
+        self.assertGreater(keyword_match_rank(name_hit, query), keyword_match_rank(description_hit, query))
+        self.assertEqual(keyword_match_rank(description_hit, 'unrelated'), 0)
 
 
 if __name__ == '__main__':
