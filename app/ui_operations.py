@@ -50,14 +50,13 @@ def configuration_page(service: PlatformService):
 
     with main:
         with ui.column().classes('surface w-full max-w-[980px] p-5 mt-6 gap-3'):
-            with ui.tabs().classes('w-full') as system_tabs:
-                system1_tab = ui.tab('System1 · 决策模型接口')
-                system2_tab = ui.tab('System2 · 传统对话聊天接口')
+            with ui.tabs(value='system2').classes('w-full') as system_tabs:
+                ui.tab('system1', label='System1 · 决策模型接口')
+                ui.tab('system2', label='System2 · 传统对话聊天接口')
             label('历史 Endpoint Group 自动归入 System2；切换标签只显示该类型的 Group。', 'tiny soft')
 
             def current_type():
-                return ('system1' if system_tabs.value in (system1_tab, system1_tab.name)
-                        else 'system2')
+                return 'system1' if system_tabs.value == 'system1' else 'system2'
 
             def group_options():
                 return {item['id']: item['name'] for item in groups
