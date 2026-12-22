@@ -616,11 +616,13 @@ def generate_sql(service, user_id: int, target: str, question: str, group_id: in
 
 
 def history(service, user_id: int) -> list[dict]:
+    started = time.monotonic()
     with service.db.connect() as conn:
         conn.execute("DELETE FROM sql_exploration_history WHERE user_id=? AND created_at < datetime('now','-7 days')",
                      (user_id,))
         rows = conn.execute('''SELECT id,created_at,target_path,result_json FROM sql_exploration_history
             WHERE user_id=? ORDER BY id DESC''', (user_id,)).fetchall()
+    db_elapsed = time.monotonic() - started
     def permitted(target_path: str) -> bool:
         try:
             service.resolve_user_path(user_id, target_path)
@@ -628,9 +630,13 @@ def history(service, user_id: int) -> list[dict]:
             return False
         return True
 
-    return [{**json.loads(row['result_json']), 'id': row['id'], 'created_at': row['created_at']}
-            for row in reversed(rows)
-            if permitted(row['target_path'])]
+    visible = [{**json.loads(row['result_json']), 'id': row['id'], 'created_at': row['created_at']}
+               for row in reversed(rows) if permitted(row['target_path'])]
+    logging.getLogger('atlas.diagnostics').info(
+        'SQL 历史加载耗时 user=%s rows=%s visible=%s db_ms=%d authorization_ms=%d',
+        user_id, len(rows), len(visible), round(db_elapsed * 1000),
+        round((time.monotonic() - started - db_elapsed) * 1000))
+    return visible
 
 
 def clear_history(service, user_id: int) -> None:

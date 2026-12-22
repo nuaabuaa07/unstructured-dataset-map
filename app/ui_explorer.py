@@ -19,6 +19,7 @@ from .ui_lineage import lineage_design_view
 from .readers import format_text_preview, preview_text, preview_text_head, sample_dataset, sample_file
 from .scanner import format_of, is_data_file, is_under
 from .services import PlatformService
+from .diagnostics import logger as diagnostic_logger, timed_stage
 from .ui_common import format_bytes, has_management_access, label, shell
 
 
@@ -62,10 +63,14 @@ def explorer_page(service: PlatformService, *, initial_view: str = 'dataset',
     if not user:
         return
     uid = user['id']
-    roots = service.roots(uid)
+    page_started = time.monotonic()
+    with timed_stage('/directory', 'roots', uid):
+        roots = service.roots(uid)
     selected: dict = {}
-    dataset_items = service.datasets_for_exploration(uid)
-    prepare_dataset_filters(dataset_items)
+    with timed_stage('/directory', 'datasets_query', uid):
+        dataset_items = service.datasets_for_exploration(uid)
+    with timed_stage('/directory', 'filters_prepare', uid):
+        prepare_dataset_filters(dataset_items)
     endpoint_groups = service.endpoint_groups(uid)
     group_options = {item['id']: item['name'] for item in endpoint_groups}
     settings = service.settings(uid)
@@ -1152,8 +1157,11 @@ def explorer_page(service: PlatformService, *, initial_view: str = 'dataset',
     chat_input.on('keydown.enter', lambda event: send_chat()
                   if not getattr(event, 'args', {}).get('shiftKey') else None)
     if initial_view == 'dataset':
-        render_facets()
+        with timed_stage('/directory', 'facets_render', uid):
+            render_facets()
     ui.timer(0.05, render_tree, once=True)
+    diagnostic_logger.info('页面构建完成 route=/directory user=%s datasets=%d elapsed_ms=%d',
+                           uid, len(dataset_items), round((time.monotonic() - page_started) * 1000))
 
 
 def dataset_exploration_placeholder_page(service: PlatformService):

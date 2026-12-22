@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 
 from nicegui import app, ui
 
@@ -15,6 +16,7 @@ from .readers import sample_dataset
 from .quality_recognition import (PROPELLA_DIMENSION_LABELS, propella_chart_options,
                                   propella_dimension_explanations)
 from .services import PlatformService
+from .diagnostics import logger as diagnostic_logger, timed_stage
 from .ui_common import format_bytes, has_management_access, label, shell
 from .ui_dataset_profiles import content_chart_options, render_field_profile
 
@@ -55,8 +57,10 @@ def dataset_detail_page(service: PlatformService, dataset_id: int | None,
                           on_click=lambda: ui.navigate.to('/details', new_tab=True)).props('outline no-caps')
         return
     user_id = user['id']
+    page_started = time.monotonic()
     try:
-        dataset = service.dataset(user_id, dataset_id)
+        with timed_stage('/details/current', 'dataset_lookup', user_id):
+            dataset = service.dataset(user_id, dataset_id)
     except ValueError:
         with main:
             with ui.column().classes('surface w-full max-w-[1200px] p-6 mt-7 gap-3'):
@@ -71,9 +75,10 @@ def dataset_detail_page(service: PlatformService, dataset_id: int | None,
         metadata_details = {}
     if not isinstance(metadata_details, dict):
         metadata_details = {}
-    propella_group = service.preferred_propella_group(user_id)
-    content_group = next((group for group in service.endpoint_groups(user_id)
-                          if group['endpoints']), None)
+    with timed_stage('/details/current', 'endpoint_groups', user_id):
+        propella_group = service.preferred_propella_group(user_id)
+        content_group = next((group for group in service.endpoint_groups(user_id)
+                              if group['endpoints']), None)
     chinese_name = (dataset.get('name_zh') or '').strip()
     with main, ui.column().classes('surface w-full max-w-[1200px] mt-7 gap-0 overflow-hidden'):
         with ui.row().classes('w-full items-start justify-between p-5 border-b border-slate-100'):
@@ -115,7 +120,8 @@ def dataset_detail_page(service: PlatformService, dataset_id: int | None,
                 if has_management_access():
                     ui.button('生成 / 更新介绍与标签', icon='auto_awesome', on_click=lambda: _queue_one()).props('outline no-caps').classes('mt-3')
             with ui.tab_panel(readme_tab):
-                content = read_readme(dataset, service.db, service.config)
+                with timed_stage('/details/current', 'readme', user_id):
+                    content = read_readme(dataset, service.db, service.config)
                 ui.code(content or '未找到 README.md', language='markdown').classes('w-full')
             with ui.tab_panel(tags_tab):
                 tags = json.loads(dataset['tags_json'] or '{}')
@@ -152,11 +158,12 @@ def dataset_detail_page(service: PlatformService, dataset_id: int | None,
                                     if detail.get('inherited_from'):
                                         label('继承路径：' + detail['inherited_from'], 'tiny soft mono pl-2')
             with ui.tab_panel(history_tab):
-                runs = service.db.all('''SELECT id,generated_at,schema_version,prompt_version,model_name,
+                with timed_stage('/details/current', 'recognition_history', user_id):
+                    runs = service.db.all('''SELECT id,generated_at,schema_version,prompt_version,model_name,
                                          endpoint_group_id,metadata_input_hash,final_result_json
                                          FROM metadata_runs WHERE user_id=? AND dataset_id=?
                                          ORDER BY id DESC LIMIT 20''', (user_id, dataset_id))
-                snapshots = service.db.all('''SELECT id,created_at,description,tags_json FROM metadata_snapshots
+                    snapshots = service.db.all('''SELECT id,created_at,description,tags_json FROM metadata_snapshots
                                               WHERE user_id=? AND dataset_id=? ORDER BY id DESC LIMIT 20''',
                                            (user_id, dataset_id))
                 if not runs and not snapshots:
@@ -429,6 +436,8 @@ def dataset_detail_page(service: PlatformService, dataset_id: int | None,
             except Exception as exc:
                 _notify_error(exc)
 
+    diagnostic_logger.info('页面构建完成 route=/details/current user=%s elapsed_ms=%d',
+                           user_id, round((time.monotonic() - page_started) * 1000))
 
 def dashboard_page(service: PlatformService):
     user, main = shell(service, '/dashboard', '数据总览', '按数据集层级查看规模与标签分布。')
@@ -593,6 +602,7 @@ def search_page(service: PlatformService):
     if not user:
         return
     user_id = user['id']
+    page_started = time.monotonic()
     with main:
         with ui.row().classes('surface w-full p-4 gap-3 items-center mt-7'):
             query = ui.input(placeholder='输入数据集名称、路径或标签').props(
@@ -609,6 +619,7 @@ def search_page(service: PlatformService):
             next_button = ui.button('下一页').props('flat dense no-caps')
 
         def render():
+            render_started = time.monotonic()
             filters = ["d.user_id=?", "d.status='active'"]
             params: list[object] = [user_id]
             needle = (query.value or '').strip()
@@ -622,13 +633,15 @@ def search_page(service: PlatformService):
             if favorites_only.value:
                 filters.append('EXISTS (SELECT 1 FROM favorites f WHERE f.user_id=d.user_id AND f.dataset_id=d.id)')
             where = ' AND '.join(filters)
-            total = service.db.one(f'SELECT COUNT(*) AS n FROM datasets d WHERE {where}', tuple(params))['n']
+            with timed_stage('/details', 'count_query', user_id):
+                total = service.db.one(f'SELECT COUNT(*) AS n FROM datasets d WHERE {where}', tuple(params))['n']
             page_count = max(1, (total + page_size - 1) // page_size)
             page['index'] = min(page['index'], page_count - 1)
-            items = service.db.all(
-                f'SELECT d.id,d.name,d.path,d.level,d.total_bytes,d.tags_json FROM datasets d '
-                f'WHERE {where} ORDER BY d.level,d.path LIMIT ? OFFSET ?',
-                (*params, page_size, page['index'] * page_size))
+            with timed_stage('/details', 'page_query', user_id):
+                items = service.db.all(
+                    f'SELECT d.id,d.name,d.path,d.level,d.total_bytes,d.tags_json FROM datasets d '
+                    f'WHERE {where} ORDER BY d.level,d.path LIMIT ? OFFSET ?',
+                    (*params, page_size, page['index'] * page_size))
             count_label.text = f'{total:,} 个结果'
             page_label.text = f'第 {page["index"] + 1:,} / {page_count:,} 页'
             previous_button.disable() if page['index'] == 0 else previous_button.enable()
@@ -651,6 +664,9 @@ def search_page(service: PlatformService):
                         label(format_bytes(item['total_bytes']), 'tiny soft')
                 if not total:
                     label('没有匹配的数据集', 'empty-box w-full')
+            diagnostic_logger.info('页面列表渲染 route=/details user=%s rows=%d total=%d elapsed_ms=%d',
+                                   user_id, len(items), total,
+                                   round((time.monotonic() - render_started) * 1000))
 
         def change_page(delta: int):
             page['index'] += delta
@@ -667,3 +683,5 @@ def search_page(service: PlatformService):
         level.on_value_change(lambda _: reset_page())
         favorites_only.on_value_change(lambda _: reset_page())
         render()
+    diagnostic_logger.info('页面构建完成 route=/details user=%s elapsed_ms=%d',
+                           user_id, round((time.monotonic() - page_started) * 1000))

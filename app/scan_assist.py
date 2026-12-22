@@ -92,13 +92,25 @@ def screen_candidates(db: Database, config: Config, user_id: int, group_id: int,
     payloads = []
     total_candidates = len(candidates)
     last_prepare_report = time.monotonic()
+    prepare_started = last_prepare_report
+    read_seconds = 0.0
+    slow_reads = 0
+    max_read_seconds = 0.0
+    read_count = 0
     if prepare_progress:
         prepare_progress(0, total_candidates, 0)
     for index, (node, source) in enumerate(candidates, 1):
         if cancelled and cancelled():
             raise ScanCancelled('用户已终止路径扫描')
         if source not in {'allow', 'allow_ancestor'} and str(node.path) not in existing_paths:
+            read_started = time.monotonic()
             payload = _candidate_input(node)
+            read_elapsed = time.monotonic() - read_started
+            read_count += 1
+            read_seconds += read_elapsed
+            max_read_seconds = max(max_read_seconds, read_elapsed)
+            if read_elapsed >= 1:
+                slow_reads += 1
             if payload:
                 payloads.append(payload)
         now = time.monotonic()
@@ -106,6 +118,11 @@ def screen_candidates(db: Database, config: Config, user_id: int, group_id: int,
                                  (index % 100 == 0 and now - last_prepare_report >= 1) or
                                  now - last_prepare_report >= 5):
             prepare_progress(index, total_candidates, len(payloads))
+            diagnostic_logger.info(
+                '路径扫描样本准备耗时 done=%s total=%s read_count=%s '
+                'read_elapsed=%.1fs slow_reads_ge_1s=%s max_read=%.2fs elapsed=%.1fs',
+                index, total_candidates, read_count, read_seconds, slow_reads,
+                max_read_seconds, now - prepare_started)
             last_prepare_report = now
     rejected: dict[str, str] = {}
     failures = 0

@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import sys
 import time
+from contextlib import contextmanager
+from typing import Iterator
 
 
 class LineTimestampFormatter(logging.Formatter):
@@ -29,6 +31,17 @@ if not logger.handlers:
 # Propella emits bounded DEBUG diagnostics to stdout for schema/JSON failures.
 logger.setLevel(logging.DEBUG)
 logger.propagate = False
+
+
+@contextmanager
+def timed_stage(route: str, stage: str, user_id: int) -> Iterator[None]:
+    """Log one bounded page-build stage without recording dataset content or paths."""
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        logger.info('页面阶段耗时 route=%s stage=%s user=%s elapsed_ms=%d',
+                    route, stage, user_id, round((time.monotonic() - started) * 1000))
 
 
 def configure_framework_logging() -> None:

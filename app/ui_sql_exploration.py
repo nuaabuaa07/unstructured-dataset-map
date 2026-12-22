@@ -6,11 +6,13 @@ import json
 import math
 import threading
 import uuid
+import time
 from pathlib import Path
 from nicegui import ui
 from .quality_recognition import propella_chart_value_labels
 from .sql_exploration import clear_history, generate_sql, history, preview_target, run_query
 from .ui_common import label, shell
+from .diagnostics import logger as diagnostic_logger, timed_stage
 
 EXAMPLES_PATH = Path(__file__).resolve().parent.parent / 'docs' / 'sql-exploration-examples.md'
 
@@ -193,12 +195,15 @@ def sql_exploration_page(service):
     if not user:
         return
     uid = user['id']
-    groups = service.endpoint_groups(uid)
+    page_started = time.monotonic()
+    with timed_stage('/sql-exploration', 'endpoint_groups', uid):
+        groups = service.endpoint_groups(uid)
     options = {item['id']: item['name'] for item in groups}
     default = service.settings(uid).get('metadata_llm_group_id')
     if default not in options:
         default = groups[0]['id'] if groups else None
-    entries = history(service, uid)
+    with timed_stage('/sql-exploration', 'history', uid):
+        entries = history(service, uid)
     history_panels = []
     last_generated_question = ''
     busy = False
@@ -489,3 +494,5 @@ def sql_exploration_page(service):
     render_history()
     if selected_target:
         asyncio.create_task(load_preview(selected_target))
+    diagnostic_logger.info('页面构建完成 route=/sql-exploration user=%s history=%d elapsed_ms=%d',
+                           uid, len(entries), round((time.monotonic() - page_started) * 1000))

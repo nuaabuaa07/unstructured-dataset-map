@@ -1432,7 +1432,7 @@ class PlatformService:
 
     def datasets_for_exploration(self, user_id: int) -> list[dict]:
         """Load only fields needed by tree/search cards, not large metadata evidence blobs."""
-        return [dict(row) for row in self.db.all('''SELECT d.id,d.user_id,d.root_id,d.path,d.name,d.name_zh,d.parent_id,d.level,
+        sql = '''SELECT d.id,d.user_id,d.root_id,d.path,d.name,d.name_zh,d.parent_id,d.level,
             d.total_bytes,d.file_count,d.formats,d.tags_json,d.description,d.readme_path,d.sample_paths,
             d.metadata_updated_at,
             EXISTS (SELECT 1 FROM quality_results qr WHERE qr.user_id=d.user_id
@@ -1440,7 +1440,32 @@ class PlatformService:
             EXISTS (SELECT 1 FROM content_results cr WHERE cr.user_id=d.user_id
                     AND cr.dataset_id=d.id) AS has_content_report
             FROM datasets d WHERE d.user_id=? AND d.status='active'
-            ORDER BY d.level,d.path''', (user_id,))]
+            ORDER BY d.level,d.path'''
+        params = (user_id,)
+        started = time.monotonic()
+        with self.db.connect() as conn:
+            acquired = time.monotonic()
+            cursor = conn.execute(sql, params)
+            executed = time.monotonic()
+            rows = cursor.fetchall()
+            fetched = time.monotonic()
+            items = [dict(row) for row in rows]
+            converted = time.monotonic()
+            total_ms = round((converted - started) * 1000)
+            diagnostic_logger.info(
+                'SQL 耗时 name=datasets_for_exploration user=%s rows=%s '
+                'connection_ms=%d execute_ms=%d fetch_ms=%d convert_ms=%d total_ms=%d',
+                user_id, len(items), round((acquired - started) * 1000),
+                round((executed - acquired) * 1000), round((fetched - executed) * 1000),
+                round((converted - fetched) * 1000), total_ms)
+            if total_ms >= 1000:
+                try:
+                    plan = [row['detail'] for row in conn.execute('EXPLAIN QUERY PLAN ' + sql, params)]
+                    diagnostic_logger.info('SQL 查询计划 name=datasets_for_exploration steps=%s',
+                                           json.dumps(plan, ensure_ascii=False))
+                except sqlite3.Error:
+                    diagnostic_logger.exception('SQL 查询计划获取失败 name=datasets_for_exploration')
+        return items
 
     def dataset_directory_creation_times(self, user_id: int) -> dict[int, float | None]:
         """Fill missing filesystem birth times on demand, outside the DB transaction."""
