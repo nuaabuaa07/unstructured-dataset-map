@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -20,6 +21,108 @@ from .shared_catalog import SHARED_TABLES, migrate_shared_catalog
 
 SQLITE_BUSY_TIMEOUT_SECONDS = 60
 SQLITE_IDLE_POOL_SIZE = 32
+SQL_LOG_INTERVAL_SECONDS = 30
+SQL_SLOW_SECONDS = 1
+
+
+class _SqlDiagnostics:
+    """Aggregate statement timings without logging values or flooding task logs."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.window_start = time.monotonic()
+        self.stats: dict[str, list] = {}
+        self.slow_logged: set[str] = set()
+
+    def record(self, sql: str, operation: str, elapsed: float, *, failed: bool = False) -> None:
+        # SQL literals may contain dataset paths, credentials or generated content.
+        safe = re.sub(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"", '?', sql)
+        safe = re.sub(r'\b\d+(?:\.\d+)?\b', '?', safe)
+        safe = ' '.join(safe.split())
+        name = hashlib.sha256((operation + safe).encode()).hexdigest()[:12]
+        now = time.monotonic()
+        with self.lock:
+            if now - self.window_start >= SQL_LOG_INTERVAL_SECONDS:
+                ranked = sorted(self.stats.items(), key=lambda item: item[1][1], reverse=True)
+                for offset in range(0, len(ranked), 20):
+                    batch = [dict(id=key, operation=value[5], count=value[0],
+                                  total_ms=round(value[1] * 1000), max_ms=round(value[2] * 1000),
+                                  errors=value[3], sql=value[4])
+                             for key, value in ranked[offset:offset + 20]]
+                    diagnostic_logger.info('SQL 汇总 batch=%d/%d statements=%s', offset // 20 + 1,
+                                           (len(ranked) + 19) // 20,
+                                           json.dumps(batch, ensure_ascii=False))
+                self.stats.clear()
+                self.slow_logged.clear()
+                self.window_start = now
+            if name not in self.stats and len(self.stats) >= 500:
+                name, safe = 'other', '<超过 500 种 SQL 模板>'
+            entry = self.stats.setdefault(name, [0, 0.0, 0.0, 0, safe[:240], operation])
+            entry[0] += 1
+            entry[1] += elapsed
+            entry[2] = max(entry[2], elapsed)
+            entry[3] += int(failed)
+            if (elapsed >= SQL_SLOW_SECONDS or failed) and name not in self.slow_logged:
+                diagnostic_logger.warning('SQL 慢查询 id=%s operation=%s elapsed_ms=%d failed=%s sql=%s',
+                                          name, operation, round(elapsed * 1000), failed, safe[:240])
+                self.slow_logged.add(name)
+
+
+_sql_diagnostics = _SqlDiagnostics()
+
+
+class _DiagnosticCursor(sqlite3.Cursor):
+    def execute(self, sql, parameters=(), /):
+        started = time.monotonic()
+        try:
+            result = super().execute(sql, parameters)
+        except Exception:
+            _sql_diagnostics.record(sql, 'execute', time.monotonic() - started, failed=True)
+            raise
+        _sql_diagnostics.record(sql, 'execute', time.monotonic() - started)
+        return result
+
+    def executemany(self, sql, parameters, /):
+        started = time.monotonic()
+        try:
+            result = super().executemany(sql, parameters)
+        except Exception:
+            _sql_diagnostics.record(sql, 'executemany', time.monotonic() - started, failed=True)
+            raise
+        _sql_diagnostics.record(sql, 'executemany', time.monotonic() - started)
+        return result
+
+
+class _DiagnosticConnection(sqlite3.Connection):
+    def cursor(self, factory=None):
+        return super().cursor(factory or _DiagnosticCursor)
+
+    def execute(self, sql, parameters=(), /):
+        return self.cursor().execute(sql, parameters)
+
+    def executemany(self, sql, parameters, /):
+        return self.cursor().executemany(sql, parameters)
+
+    def executescript(self, sql, /):
+        started = time.monotonic()
+        try:
+            result = super().executescript(sql)
+        except Exception:
+            _sql_diagnostics.record('<SQL script>', 'executescript', time.monotonic() - started,
+                                    failed=True)
+            raise
+        _sql_diagnostics.record('<SQL script>', 'executescript', time.monotonic() - started)
+        return result
+
+    def commit(self):
+        started = time.monotonic()
+        try:
+            result = super().commit()
+        except Exception:
+            _sql_diagnostics.record('COMMIT', 'commit', time.monotonic() - started, failed=True)
+            raise
+        _sql_diagnostics.record('COMMIT', 'commit', time.monotonic() - started)
+        return result
 
 
 SCHEMA = '''
@@ -745,7 +848,7 @@ class Database:
         if conn is None:
             conn = sqlite3.connect(self._memory_uri if self.in_memory else self.active_path,
                                    timeout=SQLITE_BUSY_TIMEOUT_SECONDS, uri=self.in_memory,
-                                   check_same_thread=self.in_memory)
+                                   check_same_thread=self.in_memory, factory=_DiagnosticConnection)
             try:
                 conn.row_factory = sqlite3.Row
                 conn.execute('PRAGMA foreign_keys=ON')
