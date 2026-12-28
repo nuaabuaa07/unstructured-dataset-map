@@ -74,6 +74,9 @@ def launch():
 
         app.timer(config.snapshot_interval_seconds, periodic_snapshot)
         app.on_shutdown(final_snapshot)
+    if config.read_replica_enabled and database.local_path is not None:
+        database.start_read_replica(config.read_replica_interval_seconds)
+        app.on_shutdown(database.close_read_replica)
     secret_path = config.project_dir / 'data' / 'storage_secret'
     secret_path.parent.mkdir(parents=True, exist_ok=True)
     if not secret_path.exists():

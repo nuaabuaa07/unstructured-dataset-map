@@ -17,6 +17,10 @@ storage:
   local_database: /tmp/dataset_detect_platform/platform.sqlite3
   mode: local_snapshot
   snapshot_interval_seconds: 300
+  # 只读内存副本从 /tmp 工作库刷新；任务、识别结果和权限等实时查询仍走工作库。
+  read_replica:
+    enabled: true
+    interval_seconds: 300
   artifacts: data/users
 scan:
   interval_seconds: 300

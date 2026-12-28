@@ -31,6 +31,19 @@ class DatasetNameTests(unittest.TestCase):
         self.group_id = self.service.save_endpoint_group(
             self.user_id, 'naming', 'test-model', '', ['http://localhost:8000/v1'])
 
+    def test_registered_leaf_options_exclude_parents(self):
+        dataset_id = self.dataset['id']
+        with self.service.db.connect() as conn:
+            conn.execute('UPDATE datasets SET direct_data_files=1 WHERE id=?', (dataset_id,))
+        leaves = self.service.registered_leaf_search_options(self.user_id)
+        self.assertEqual([item['id'] for item in leaves], [dataset_id])
+        with self.service.db.connect() as conn:
+            conn.execute('''INSERT INTO catalog_datasets(user_id,root_id,path,name,parent_id,level,direct_data_files)
+                VALUES(?,?,?,?,?,?,?)''', (self.user_id, self.dataset['root_id'],
+                                           self.dataset['path'] + '/child', 'child', dataset_id, 2, 1))
+        self.assertEqual([item['name'] for item in self.service.registered_leaf_search_options(self.user_id)],
+                         ['child'])
+
     def test_llm_saves_both_names_and_all_dataset_searches_match_chinese(self):
         answer = json.dumps({'names': [{'id': self.dataset['id'],
                                          'name': 'Legal QA Corpus',

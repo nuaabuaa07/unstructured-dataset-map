@@ -16,6 +16,7 @@ from queue import Empty, Full, LifoQueue
 from typing import Iterator
 
 from .diagnostics import logger as diagnostic_logger
+from .read_replica import ReadReplica
 from .shared_catalog import SHARED_TABLES, migrate_shared_catalog
 
 
@@ -484,6 +485,7 @@ class Database:
         self._journal_ready = local_path is not None or in_memory
         self._lock_fd: int | None = None
         self._memory_uri = f'file:atlas-{uuid.uuid4().hex}?mode=memory&cache=shared'
+        self._read_replica: ReadReplica | None = None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if in_memory or local_path is not None:
             self.snapshot_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1027,3 +1029,56 @@ class Database:
     def all(self, sql: str, params: tuple = ()):
         with self.connect() as conn:
             return conn.execute(sql, params).fetchall()
+
+    def start_read_replica(self, interval_seconds: int) -> None:
+        if self.local_path is not None and self._read_replica is None:
+            self._read_replica = ReadReplica(self.local_path, interval_seconds)
+
+    def cached_all(self, sql: str, params: tuple = ()):
+        """Use a fresh read copy when available; never serve a known stale copy."""
+        replica = self._read_replica
+        if replica is not None:
+            with replica.connection() as conn:
+                if conn is not None:
+                    started = time.monotonic()
+                    try:
+                        rows = conn.execute(sql, params).fetchall()
+                    except Exception:
+                        _sql_diagnostics.record(sql, 'cached_read', time.monotonic() - started,
+                                                failed=True)
+                        raise
+                    _sql_diagnostics.record(sql, 'cached_read', time.monotonic() - started)
+                    return rows
+        return self.all(sql, params)
+
+    def cached_one(self, sql: str, params: tuple = ()):
+        replica = self._read_replica
+        if replica is not None:
+            with replica.connection() as conn:
+                if conn is not None:
+                    started = time.monotonic()
+                    try:
+                        row = conn.execute(sql, params).fetchone()
+                    except Exception:
+                        _sql_diagnostics.record(sql, 'cached_read', time.monotonic() - started,
+                                                failed=True)
+                        raise
+                    _sql_diagnostics.record(sql, 'cached_read', time.monotonic() - started)
+                    return row
+        return self.one(sql, params)
+
+    @contextmanager
+    def cached_connect(self) -> Iterator[sqlite3.Connection]:
+        replica = self._read_replica
+        if replica is not None:
+            with replica.connection() as conn:
+                if conn is not None:
+                    yield conn
+                    return
+        with self.connect() as conn:
+            yield conn
+
+    def close_read_replica(self) -> None:
+        if self._read_replica is not None:
+            self._read_replica.close()
+            self._read_replica = None

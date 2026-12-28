@@ -204,6 +204,10 @@ def sql_exploration_page(service):
         default = groups[0]['id'] if groups else None
     with timed_stage('/sql-exploration', 'history', uid):
         entries = history(service, uid)
+    with timed_stage('/sql-exploration', 'registered_leaf_options', uid):
+        registered_leaves = service.registered_leaf_search_options(uid)
+    searchable_leaves = [(item, ' '.join((item['name'], item['name_zh'], item['path'])).casefold())
+                         for item in registered_leaves]
     history_panels = []
     last_generated_question = ''
     busy = False
@@ -334,14 +338,8 @@ def sql_exploration_page(service):
         if not term:
             matches_menu.close()
             return
-        pattern = '%' + term.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
-        rows = service.db.all('''SELECT d.name,d.path FROM datasets d
-            WHERE d.user_id=? AND d.status='active' AND d.direct_data_files>0
-              AND NOT EXISTS (SELECT 1 FROM datasets c WHERE c.user_id=d.user_id
-                              AND c.parent_id=d.id AND c.status='active')
-              AND (d.name LIKE ? ESCAPE '\\' OR d.name_zh LIKE ? ESCAPE '\\'
-                   OR d.path LIKE ? ESCAPE '\\')
-            ORDER BY d.level DESC,d.path LIMIT 30''', (uid, pattern, pattern, pattern))
+        needle = term.casefold()
+        rows = [item for item, searchable in searchable_leaves if needle in searchable][:30]
         with matches:
             for row in rows:
                 with ui.button(on_click=lambda p=row['path']: choose_target(p)).props(

@@ -1430,20 +1430,20 @@ class PlatformService:
                 + item['description'] + ' ' + item['tags_json']).lower()]
         return items
 
+    def datasets_for_dashboard(self, user_id: int) -> list[dict]:
+        return [dict(row) for row in self.db.cached_all(
+            "SELECT * FROM datasets WHERE user_id=? AND status='active' ORDER BY level,path", (user_id,))]
+
     def datasets_for_exploration(self, user_id: int) -> list[dict]:
         """Load only fields needed by tree/search cards, not large metadata evidence blobs."""
         sql = '''SELECT d.id,d.user_id,d.root_id,d.path,d.name,d.name_zh,d.parent_id,d.level,
             d.total_bytes,d.file_count,d.formats,d.tags_json,d.description,d.readme_path,d.sample_paths,
-            d.metadata_updated_at,
-            EXISTS (SELECT 1 FROM quality_results qr WHERE qr.user_id=d.user_id
-                    AND qr.dataset_id=d.id AND qr.recognizer='propella') AS has_quality_report,
-            EXISTS (SELECT 1 FROM content_results cr WHERE cr.user_id=d.user_id
-                    AND cr.dataset_id=d.id) AS has_content_report
+            d.metadata_updated_at
             FROM datasets d WHERE d.user_id=? AND d.status='active'
             ORDER BY d.level,d.path'''
         params = (user_id,)
         started = time.monotonic()
-        with self.db.connect() as conn:
+        with self.db.cached_connect() as conn:
             acquired = time.monotonic()
             cursor = conn.execute(sql, params)
             executed = time.monotonic()
@@ -1465,6 +1465,25 @@ class PlatformService:
                                            json.dumps(plan, ensure_ascii=False))
                 except sqlite3.Error:
                     diagnostic_logger.exception('SQL 查询计划获取失败 name=datasets_for_exploration')
+        # Recognition results must reflect the working database immediately.
+        quality_ids = {row['dataset_id'] for row in self.db.all(
+            "SELECT DISTINCT dataset_id FROM quality_results WHERE user_id=? AND recognizer='propella'",
+            (user_id,))}
+        content_ids = {row['dataset_id'] for row in self.db.all(
+            'SELECT DISTINCT dataset_id FROM content_results WHERE user_id=?', (user_id,))}
+        for item in items:
+            item['has_quality_report'] = item['id'] in quality_ids
+            item['has_content_report'] = item['id'] in content_ids
+        return items
+
+    def registered_leaf_search_options(self, user_id: int) -> list[dict]:
+        """Load SQL exploration search options once, then search them in memory."""
+        rows = self.db.cached_all('''SELECT id,parent_id,name,name_zh,path,level,direct_data_files
+            FROM datasets WHERE user_id=? AND status='active' ''', (user_id,))
+        parent_ids = {row['parent_id'] for row in rows if row['parent_id'] is not None}
+        items = [dict(row) for row in rows
+                 if row['direct_data_files'] > 0 and row['id'] not in parent_ids]
+        items.sort(key=lambda item: (-item['level'], item['path']))
         return items
 
     def dataset_directory_creation_times(self, user_id: int) -> dict[int, float | None]:
@@ -2702,16 +2721,16 @@ class PlatformService:
     def dashboard(self, user_id: int, level: int = 1) -> dict:
         if level not in (1, 2, 3, 4):
             raise ValueError('数据集层级必须为 L1–L4')
-        level_counts = {row['level']: row['n'] for row in self.db.all(
+        level_counts = {row['level']: row['n'] for row in self.db.cached_all(
             "SELECT level,COUNT(*) AS n FROM datasets WHERE user_id=? AND status='active' GROUP BY level",
             (user_id,))}
-        totals = self.db.one('''SELECT COUNT(*) AS dataset_count,
+        totals = self.db.cached_one('''SELECT COUNT(*) AS dataset_count,
             COALESCE(SUM(total_bytes),0) AS total_bytes,
             COALESCE(SUM(file_count),0) AS file_count,
             SUM(CASE WHEN metadata_updated_at IS NOT NULL THEN 1 ELSE 0 END) AS metadata_count
             FROM datasets WHERE user_id=? AND status='active' AND level=?''', (user_id, level))
         formats: dict[str, int] = {}
-        for item in self.db.all("SELECT formats FROM datasets WHERE user_id=? AND status='active' AND level=?",
+        for item in self.db.cached_all("SELECT formats FROM datasets WHERE user_id=? AND status='active' AND level=?",
                                 (user_id, level)):
             for fmt in json.loads(item['formats'] or '[]'):
                 formats[fmt] = formats.get(fmt, 0) + 1

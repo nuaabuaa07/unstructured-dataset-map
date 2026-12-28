@@ -44,6 +44,8 @@ class Config:
     snapshot_interval_seconds: int = 60
     local_database: Path | None = None
     snapshot_database: Path | None = None
+    read_replica_enabled: bool = True
+    read_replica_interval_seconds: int = 300
     vllm_context_window_tokens: int = 8192
     oversize_prompt_log_limit: int = 0
     management_password: str = ''
@@ -79,6 +81,9 @@ def load_config(path: str | Path) -> Config:
     database_mode = str(storage.get('mode', 'local_snapshot')).strip().lower()
     if database_mode not in {'disk', 'memory', 'local_snapshot'}:
         raise ValueError('storage.mode 必须是 disk、memory 或 local_snapshot')
+    read_replica = storage.get('read_replica') or {}
+    if not isinstance(read_replica, dict) or not isinstance(read_replica.get('enabled', True), bool):
+        raise ValueError('storage.read_replica.enabled 必须是 true 或 false')
     scan = raw.get('scan') or {}
     llm = raw.get('vllm') or {}
     if not isinstance(llm, dict):
@@ -163,6 +168,8 @@ def load_config(path: str | Path) -> Config:
         snapshot_interval_seconds=max(10, int(storage.get('snapshot_interval_seconds', 60))),
         local_database=local_database,
         snapshot_database=snapshot_database,
+        read_replica_enabled=read_replica.get('enabled', True),
+        read_replica_interval_seconds=max(10, int(read_replica.get('interval_seconds', 300))),
     )
     for target in (result.database, result.artifacts, result.snapshot_database):
         if target != PROJECT_DIR and PROJECT_DIR not in target.parents:

@@ -444,7 +444,7 @@ def dashboard_page(service: PlatformService):
     if not user:
         return
     user_id = user['id']
-    all_datasets = service.datasets(user_id)
+    all_datasets = service.datasets_for_dashboard(user_id)
     dimension_domains = (
         ('数据属性', ('modality', 'language', 'training_stage', 'task_type',
                   'source_organization', 'dataset_series', 'file_format')),
