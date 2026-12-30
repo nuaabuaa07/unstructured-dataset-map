@@ -107,9 +107,9 @@ vllm:
 
 ### 视频演示
 
-- [观看数据探查演示（MP4）](<docs/media/数据探查 · 数阁平台.mp4>)：了解数据集的浏览与探查。
-- [观看数据识别演示（MP4）](<docs/media/数据识别 · 数阁平台.mp4>)：了解数据集识别相关操作。
-- [观看数据工具演示（MP4）](<docs/media/数据工具 · 数阁平台.mp4>)：了解平台工具的使用。
+- [观看数据探查演示（YouTube）](https://youtu.be/uKtt_t4JLaQ)：了解数据集的浏览与探查。
+- [观看数据识别演示（YouTube）](https://youtu.be/w4av8-Qzc7U)：了解数据集识别相关操作。
+- [观看数据工具演示（YouTube）](https://youtu.be/fq1H-6DlGS8)：了解平台工具的使用。
 
 详细的扫描规则、任务恢复、质量和内容画像、自动化、NFS 快照及故障排查见[运维指南](docs/advanced-guide.md)。[SQL 示例](docs/sql-exploration-examples.md)和[数据集探索助手设计](docs/discovery-agent.md)提供进一步用法。
 
